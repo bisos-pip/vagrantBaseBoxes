@@ -298,8 +298,8 @@ class examples_csu(cs.Cmnd):
 
         cs.examples.menuChapter('=Related Commands=')
 
-        literal("vagrantBaseBoxes-sbom.cs")
-        literal("lcaVagrantBinsPrep.sh")
+        literal("vagrantBaseBoxes-sbom.pcs")
+        literal("kvmImages-assemble.cs")
         literal("vagrantCommonCmnds.cs")                
 
         return(cmndOutcome)

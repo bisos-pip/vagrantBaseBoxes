@@ -67,9 +67,11 @@ requires = [
 # b:py3:pypi:setup/scripts :comment
 ####+BEGIN: b:py3:pypi:setup/scripts :comment ""
 
-scripts = [
+scripts = [ 
 'bin/exmpl-vagBox.cs',
-'bin/vagrantBaseBoxes-sbom.cs',
+'bin/kvmImages-assemble.cs',
+'bin/kvmImages-cbs.pcs',
+'bin/vagrantBaseBoxes-sbom.pcs',
 'bin/vagrantBoxProc.cs',
 'bin/vagrantCommonCmnds.cs',
 ]
