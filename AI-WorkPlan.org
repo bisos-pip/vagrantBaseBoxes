@@ -163,6 +163,40 @@ gate), =cbm_verify= (skip), the bootstrap's =pipPkgs_list=, =fto_treeList= (both
 =walkOrder_list= (platform: 4 leaves).
 Not done: any build (needs a box); =sbom_fullUpdate=; a release carrying the CBS (the leaf's bootstrap
 installs 0.23 until then, which lacks it); =lcaVagrantBinsPrep.sh= is not marked obsolete in bsip.
+Later (2026-12-30): =lcaVagrantBinsPrep.sh= was marked obsolete in bsip4; Mohsen materialized kvmImages on a
+box: the sbom, the UEFI box built and added --- it works. Then 2.2.
+** TODO [#A] <<2.2>> kvmImages: the built box as a VM in virt-manager, by rawBuildGuest.cs :aiAndMe:
+SCHEDULED: <2026-12-31 Thu>
+:PROPERTIES:
+:ORIGIN: Mohsen
+:IMPORTANCE: Medium
+:REPO: this, bisos/raw, bxObjects/bro_rawBisos
+:BASE: this
+:FOUND: <2026-12-31 Thu>
+:END:
+Mohsen materialized kvmImages on a box (2026-12-30): the box builds and is added. After the build, the box
+should become a VM that virt-manager lists: the CBMs are generic, and bro_rawBisosPlatform is also the
+regression tree, so a boot of the image is an extra verification. Decided over three rounds (2026-12-31):
+- Not sysCharGuestMaterialize.sh (BPO-bound: a sysChar, a host container, site networks), nor a plain
+  imported qcow2: bisos/raw's =rawBuildGuest.cs= (its AI-WorkPlan.org 3.6), the guests' counterpart of
+  =rawBuildContainer.cs=, on a public guest leaf =bxObjects/bro_rawBisos/bro_sysChar_guest_freshDebian13=.
+- Boot only; numbered instances, all kept; the CBM's instance is halted: it exists, not running.
+----- Results: ------
+<2026-12-31 Thu> Done (the guest side is bisos/raw 3.6's Results):
+- =kvmImagesInfo.py=: =guestCs= (=/bisos/core/raw/rebuild/rawBuildGuest.cs=, by path: that directory is on PATH
+  only in a BISOS interactive shell, bsip4 =ocp-general.sh=), =guestLeaf=, =guestSteps= (create, reach, halt).
+- =kvmImages-assemble.cs=: =fullUpdate= is =boxesBuild= then, when the boxes are there, =guestCreate=
+  (=rawBuildGuest.cs -i procGuest= on the leaf, then =guestCheck='s verdict: rawBuildGuest.cs exits 0 even on
+  a failed step). =guestCheck= runs =rawBuildGuest.cs -i guestVerify= (read only) and shows its lines;
+  =fullVerify= (the leaf's verifySpec) adds it. =boxesRebuild= warns when the libvirt pool holds
+  vagrant-libvirt's copy of a box built earlier the same day (the box version is the build day, so new
+  instances would boot that copy); it deletes nothing, since earlier instances still use it.
+  =_boxesBuild= became =_boxesBuildProblems=. Dblocks regenerated in Blee.
+Tested here (PYTHONPATH=py3; no vagrant, no libvirt): the menu; =guestCheck= and =fullVerify= (fail with the
+guest's lines: vagrant box list failed, no instance); =guestCreate= ran procGuest (instance 1, "no libvirt
+domain"), then the verdict (fail, its record shown); the test instance removed.
+Not done: a run on a box (=guestCreate=, then virt-manager); a release (the leaf's bootstrap installs the
+PyPI copy).
 ** -
 
 

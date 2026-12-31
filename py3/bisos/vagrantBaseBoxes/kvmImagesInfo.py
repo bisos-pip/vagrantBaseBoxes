@@ -7,7 +7,7 @@
 """ #+begin_org
 * kvmImages is what containerImages (bisos.dockerProc) is for containers, for kvm guests: the Vagrant base boxes
   of bro_vagrantDebianBaseBoxes, built with packer and added to the builder's Vagrant, so that guests
-  (sysCharGuestMaterialize.sh, behind rawBuildGuest.cs) find them. Planted as the CBM leaf
+  (rawBuildGuest.cs; sited ones sysCharGuestMaterialize.sh) find them. Planted as the CBM leaf
   sys/cbm/platform/virt/induct/kvmImages (bro_rawBisos), after virt/sysd/kvm (bisos.kvm), whose libvirt,
   qemu and ovmf it needs.
 ** platformModels: those of bisos.kvm, =pure= and =host.kvm=: a box, never a guest (nested
@@ -25,6 +25,11 @@
    SHA256SUMS at build time and given to packer as PKR_VAR_iso_url and PKR_VAR_iso_checksum. The templates'
    defaults are for hand builds; a point release needs no edit of the repo.
 ** minFreeGiB: free space for a build (the ISO, a 24 GiB qcow2 that is sparse, and the .box).
+** guestCs, guestLeaf, guestSteps: after a build, the box is made a VM (Mohsen, 2026-12-31): a new numbered
+   instance of a guest leaf (a public bro_), booted, reached over ssh, then shut off; it stays defined, so
+   virt-manager lists it. That boot is the regression tree's check of the image. rawBuildGuest.cs is
+   bisos/raw's (its AI-WorkPlan.org 3.6), named by path: /bisos/core/raw/rebuild is on PATH only in a
+   BISOS interactive shell (bsip4 ocp-general.sh). Instances are all kept.
 ** Pure Python: no imports.
 #+end_org """
 
@@ -45,6 +50,10 @@ isoIndex = "https://cdimage.debian.org/cdimage/release/current/amd64/iso-cd/"
 isoPattern = r"debian-13\.[0-9]+\.[0-9]+-amd64-netinst\.iso"
 
 minFreeGiB = 30
+
+guestCs = "/bisos/core/raw/rebuild/rawBuildGuest.cs"
+guestLeaf = "/bisos/git/bxRepos/bxObjects/bro_rawBisos/bro_sysChar_guest_freshDebian13"
+guestSteps = ["create", "reach", "halt"]
 
 # What the kvm capability (virt/sysd/kvm) brings, checked before a build: (path, what)
 kvmNeeds = [

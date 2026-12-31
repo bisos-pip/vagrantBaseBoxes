@@ -236,7 +236,7 @@ pipx install bisos.vagrantBaseBoxes
 The following commands are made available:
 - vagrantBaseBoxes-sbom.pcs  (Software Bill of Material: vagrant, vagrant-libvirt, packer)
 - kvmImages-cbs.pcs  (The kvmImages capability: the base boxes of kvm guests, built on a box)
-- kvmImages-assemble.cs  (Its assemble: clone the specifications, build, add and check the boxes)
+- kvmImages-assemble.cs  (Its assemble: clone the specs, build, add and check the boxes; boot one as a VM)
 - vagrantBoxProc.cs  (The primary command line for building, adding, running and cleaning base boxes which is also a seed for vagBox.cs)
 - exmpl-vagBox.cs    (Example for planting based on the vagrantBoxProc.cs as seed.)
 - vagrantCommonCmnds.cs  (A cheat sheet for common vagrant commands.)

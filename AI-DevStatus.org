@@ -32,6 +32,12 @@ Fill in the sections below when asked to update, following the structure provide
   =lcaVagrantBinsPrep.sh=. The CBM leaf =platform/virt/induct/kvmImages= (bro_rawBisos) is planted, gate
   =available=. Nothing has been built: it needs a box (=pure= or =host.kvm=) and a release after 0.23 that
   carries the CBS.
+  <2026-12-30 Wed>, later: Mohsen materialized kvmImages on a box: the box was built and added.
+  <2026-12-31 Thu> (2.2): after the build, =fullUpdate= makes the box a VM: =guestCreate= runs bisos/raw's
+  =rawBuildGuest.cs -i procGuest= (create, reach, halt) on the guest leaf
+  =bxObjects/bro_rawBisos/bro_sysChar_guest_freshDebian13=: a new numbered instance, booted, reached, shut
+  off and left defined, so virt-manager lists it. =fullVerify= adds =guestCheck= (=guestVerify=). Checked
+  here up to a stubbed =vagrant up=; not yet run on a box.
 
 * Architecture
   - =py3/bisos/vagrantBaseBoxes/vagBoxes_csu.py=, =vagBoxPathInfo.py=, =vagBoxSeed.py= :: the build, add, run and
@@ -46,7 +52,9 @@ Fill in the sections below when asked to update, following the structure provide
   - =py3/bin/kvmImages-assemble.cs= :: =fullUpdate= (=boxesBuild=: broClone, requirementsCheck, isoCurrent,
     then each missing box built from a copy under =/bisos/var/vagrant/builds= by =vagrantBoxProc.cs -i
     vagBoxPath_buildAdd= with =PKR_VAR_iso_url= / =PKR_VAR_iso_checksum=), =boxesRebuild=, =boxesCheck=,
-    =fullVerify= (the leaf's verifySpec). Last line =kvmImages verify: ok|fail=.
+    =fullVerify= (the leaf's verifySpec). Last line =kvmImages verify: ok|fail=. Since 2.2: =fullUpdate= then
+    =guestCreate= (=kvmImagesInfo.guestCs= =-i procGuest= on =guestLeaf= with =guestSteps=), =guestCheck=
+    (=-i guestVerify=, in =fullVerify=), and =boxesRebuild= warns of a same-day pool copy of the box.
   - The data: =bxObjects/bro_vagrantDebianBaseBoxes= (=poly/= sources, =qemu/= symlinked view).
 
 * What Works
@@ -54,11 +62,14 @@ Fill in the sections below when asked to update, following the structure provide
   =isoCurrent= (13.8.0), =requirementsCheck= and =boxesCheck= (fail, as they should without kvm and vagrant),
   =broClone=, the copy step (stubbed build), the CBS (=cbs_type= induct; =cbs_qualify= disqualified), the
   sbom's =aptPkgs_list= and =readme=; the leaf's =cbm_control=, =cbm_materialize= (gate skip), =cbm_verify=.
+  On a box (Mohsen, 2026-12-30): the materialization works --- the sbom, the packer build of the UEFI
+  template (its first build; the Debian 13 firmware paths) and =vagrant box add=.
 
 * What Is Untested
-  - Everything on a box: =sbom_fullUpdate= (HashiCorp's repo, Debian's vagrant-libvirt), a packer build of the
-    UEFI template (never built, even in 2025; its firmware paths were fixed for Debian 13), =vagrant box add=,
-    and a guest brought up from the box (=sysCharGuestMaterialize.sh=).
+  - On a box: a guest brought up from the box (=guestCreate=, 2.2: =vagrant up= of the UEFI box, then ssh
+    as vagrant), and =fullVerify= with =guestCheck=.
+  - The pool volume name that =boxesRebuild= looks for (=<box with / as -VAGRANTSLASH->_vagrant_box_image_<day>=)
+    is vagrant-libvirt's naming as known, not seen on a box.
   - Whether packer 1.16 works with the templates' pinned plugins (qemu 1.1.2, vagrant 1.1.5).
   - A user-installed vagrant-libvirt plugin (from =lcaVagrantBinsPrep.sh=) in bystar's =~/.vagrant.d= would
     shadow Debian's; requirementsCheck prints which one =vagrant plugin list= reports.
@@ -76,6 +87,10 @@ Fill in the sections below when asked to update, following the structure provide
   - bro_vagrantDebianBaseBoxes is cloned by the assemble when missing (Mohsen): only it needs it.
   - Debian's vagrant-libvirt package, not =vagrant plugin install= (which needed libvirt-dev and a hold).
   - The aip_ variants (desktop, bxcntnr, ubuntu) are not carried over.
+  - After the build, the box becomes a VM by bisos/raw's =rawBuildGuest.cs= on a public guest leaf (Mohsen,
+    2026-12-31): not =sysCharGuestMaterialize.sh= (BPO-bound), nor a plain imported qcow2. Boot only; every
+    instance kept; the CBM's is halted, so it exists without running. The regression tree checks the image by
+    that boot.
 
 * Records Outside This Repo
   - bro_vagrantDebianBaseBoxes: the deb13 templates' firmware and ISO fixes (2026-12-30).

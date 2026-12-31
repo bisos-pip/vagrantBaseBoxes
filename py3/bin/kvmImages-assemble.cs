@@ -54,11 +54,14 @@ requirementsCheck (the builder, the kvm capability, vagrant, vagrant-libvirt, pa
 (the current Debian 13 netinst ISO and its checksum, from the release's SHA256SUMS), then each box of
 kvmImagesInfo.boxes that the builder's Vagrant does not have yet: its directory copied (symlinks followed) under
 /bisos/var/vagrant/builds/bro_vagrantDebianBaseBoxes/..., where vagrantBoxProc.cs -i vagBoxPath_buildAdd runs
-packer and vagrant box add, with PKR_VAR_iso_url and PKR_VAR_iso_checksum. Then boxesCheck: the verdict.
-Each check prints a last line "kvmImages verify: ok|fail"; fullVerify is the CBM leaf's verifySpec.
+packer and vagrant box add, with PKR_VAR_iso_url and PKR_VAR_iso_checksum. Then boxesCheck. When the boxes
+are there, guestCreate makes the box a VM: rawBuildGuest.cs -i procGuest on kvmImagesInfo.guestLeaf, a new
+numbered instance, booted, reached over ssh, then shut off --- defined, so virt-manager lists it.
+Each check prints a last line "kvmImages verify: ok|fail"; fullVerify (the CBM leaf's verifySpec) is
+requirementsCheck, boxesCheck and guestCheck (rawBuildGuest.cs -i guestVerify, read only).
 boxesRebuild builds and adds every box again (vagrant box add --force), run by hand for a new point release.
 Run as the builder (bystar): Vagrant keeps its boxes in each user's ~/.vagrant.d.
-** Status: Starting point; not run on a platform that qualifies (pure, host.kvm).
+** Status: 2.1 built boxes on a box (Mohsen, 2026-12-30); guestCreate (2.2) not yet run on a box.
 #+end_org """
 
 ####+BEGIN: b:prog:file/orgTopControls :outLevel 1
@@ -87,6 +90,7 @@ from bisos.common import csParam
 import collections
 ####+END:
 
+import datetime
 import getpass
 import grp
 import os
@@ -182,17 +186,22 @@ class examples(cs.Cmnd):
         cmnd('requirementsCheck', comment=" # the builder, the kvm capability, vagrant, vagrant-libvirt, packer, space")
         cmnd('isoCurrent', comment=" # the current Debian 13 netinst ISO and its checksum")
         cmnd('boxesCheck', comment=" # every box of kvmImagesInfo.boxes in the builder's Vagrant")
-        cmnd('fullVerify', comment=" # requirementsCheck and boxesCheck (the CBM leaf's verifySpec)")
+        cmnd('guestCheck', comment=" # the box's guest: the last instance defined, its last reach passed")
+        cmnd('fullVerify', comment=" # requirementsCheck, boxesCheck and guestCheck (the CBM leaf's verifySpec)")
         cs.examples.menuChapter('=Build=')
-        cmnd('fullUpdate', comment=" # boxesBuild: what cbs_materialize runs")
+        cmnd('fullUpdate', comment=" # boxesBuild, then guestCreate: what cbs_materialize runs")
         cmnd('broClone', comment=" # clone bro_vagrantDebianBaseBoxes when it is missing")
         cmnd('boxesBuild', comment=" # build and add each box Vagrant does not have; then boxesCheck")
         cmnd('boxesRebuild', comment=" # build and add every box again (a new point release)")
+        cmnd('guestCreate', comment=" # a new instance of the guest: create, reach, halt (stays defined)")
         cs.examples.menuChapter('=By Hand=')
         for rel in kvmImagesInfo.boxes:
             literal(f"vagrantBoxProc.cs -i vagBoxPath_obtain {_buildPkr(rel)}")
             literal(f"vagrantBoxProc.cs -i vagBoxPath_run {_buildPkr(rel)}")
         literal("vagrant box list")
+        literal(f"{kvmImagesInfo.guestCs} -i guestsPs --guest={kvmImagesInfo.guestLeaf}")
+        literal(f"{kvmImagesInfo.guestCs}   # its menu: more steps on the guest (Raw-BISOS, destroy)")
+        literal("virsh -c qemu:///system list --all")
         literal(f"vagrantBoxProc.cs --force=True -i vagBoxPath_buildAdd "
                 f"{kvmImagesInfo.broRepo}/qemu/debian/13/trixie/amd64/netinst-bios/us.pkr.hcl  # the BIOS fallback")
 
@@ -222,7 +231,10 @@ class fullUpdate(cs.Cmnd):
 ** [[elisp:(org-cycle)][| *CmndDesc:* | ]]  boxesBuild: what cbs_materialize runs.
         #+end_org """): return(cmndOutcome)
 
-        return boxesBuild().pyCmnd(cmndOutcome=cmndOutcome)
+        problems = _boxesBuildProblems(rebuild=False)
+        if not problems:
+            problems = _guestCreateProblems()
+        return _verdict(cmndOutcome, problems)
 
 ####+BEGIN: b:py3:cs:cmnd/classHead :cmndName "broClone" :comment "" :extent "verify" :ro "cli" :parsMand "" :parsOpt "" :argsMin 0 :argsMax 0 :pyInv ""
 """ #+begin_org
@@ -275,7 +287,7 @@ class boxesBuild(cs.Cmnd):
 ** [[elisp:(org-cycle)][| *CmndDesc:* | ]]  broClone, refuse on any requirement problem, isoCurrent; build and add each box the builder's Vagrant does not have; then boxesCheck.
         #+end_org """): return(cmndOutcome)
 
-        return _boxesBuild(cmndOutcome, rebuild=False)
+        return _verdict(cmndOutcome, _boxesBuildProblems(rebuild=False))
 
 ####+BEGIN: b:py3:cs:cmnd/classHead :cmndName "boxesRebuild" :comment "" :extent "verify" :ro "cli" :parsMand "" :parsOpt "" :argsMin 0 :argsMax 0 :pyInv ""
 """ #+begin_org
@@ -301,7 +313,9 @@ class boxesRebuild(cs.Cmnd):
 ** [[elisp:(org-cycle)][| *CmndDesc:* | ]]  boxesBuild for every box, present or not (vagrant box add --force).
         #+end_org """): return(cmndOutcome)
 
-        return _boxesBuild(cmndOutcome, rebuild=True)
+        problems = _boxesBuildProblems(rebuild=True)
+        _poolVolumeWarn()
+        return _verdict(cmndOutcome, problems)
 
 ####+BEGIN: b:py3:cs:cmnd/classHead :cmndName "requirementsCheck" :comment "" :extent "verify" :ro "cli" :parsMand "" :parsOpt "" :argsMin 0 :argsMax 0 :pyInv ""
 """ #+begin_org
@@ -387,6 +401,59 @@ class boxesCheck(cs.Cmnd):
 
         return _verdict(cmndOutcome, _boxesProblems())
 
+####+BEGIN: b:py3:cs:cmnd/classHead :cmndName "guestCreate" :comment "" :extent "verify" :ro "cli" :parsMand "" :parsOpt "" :argsMin 0 :argsMax 0 :pyInv ""
+""" #+begin_org
+*  _[[elisp:(blee:menu-sel:outline:popupMenu)][±]]_ _[[elisp:(blee:menu-sel:navigation:popupMenu)][Ξ]]_ [[elisp:(outline-show-branches+toggle)][|=]] [[elisp:(bx:orgm:indirectBufOther)][|>]] *[[elisp:(blee:ppmm:org-mode-toggle)][|N]]*  CmndSvc-   [[elisp:(outline-show-subtree+toggle)][||]] <<guestCreate>>  =verify= ro=cli   [[elisp:(org-cycle)][| ]]
+#+end_org """
+class guestCreate(cs.Cmnd):
+    cmndParamsMandatory = [ ]
+    cmndParamsOptional = [ ]
+    cmndArgsLen = {'Min': 0, 'Max': 0,}
+
+    @cs.track(fnLoc=True, fnEntry=True, fnExit=True)
+    def cmnd(self,
+             rtInv: cs.RtInvoker,
+             cmndOutcome: b.op.Outcome,
+    ) -> b.op.Outcome:
+
+        failed = b_io.eh.badOutcome
+        callParamsDict = {}
+        if self.invocationValidate(rtInv, cmndOutcome, callParamsDict, None).isProblematic():
+            return failed(cmndOutcome)
+####+END:
+        self.cmndDocStr(f""" #+begin_org
+** [[elisp:(org-cycle)][| *CmndDesc:* | ]]  A new numbered instance of kvmImagesInfo.guestLeaf: kvmImagesInfo.guestSteps
+        (create, reach, halt) by rawBuildGuest.cs; then guestCheck's verdict.
+        #+end_org """)
+
+        return _verdict(cmndOutcome, _guestCreateProblems())
+
+####+BEGIN: b:py3:cs:cmnd/classHead :cmndName "guestCheck" :comment "" :extent "verify" :ro "cli" :parsMand "" :parsOpt "" :argsMin 0 :argsMax 0 :pyInv ""
+""" #+begin_org
+*  _[[elisp:(blee:menu-sel:outline:popupMenu)][±]]_ _[[elisp:(blee:menu-sel:navigation:popupMenu)][Ξ]]_ [[elisp:(outline-show-branches+toggle)][|=]] [[elisp:(bx:orgm:indirectBufOther)][|>]] *[[elisp:(blee:ppmm:org-mode-toggle)][|N]]*  CmndSvc-   [[elisp:(outline-show-subtree+toggle)][||]] <<guestCheck>>  =verify= ro=cli   [[elisp:(org-cycle)][| ]]
+#+end_org """
+class guestCheck(cs.Cmnd):
+    cmndParamsMandatory = [ ]
+    cmndParamsOptional = [ ]
+    cmndArgsLen = {'Min': 0, 'Max': 0,}
+
+    @cs.track(fnLoc=True, fnEntry=True, fnExit=True)
+    def cmnd(self,
+             rtInv: cs.RtInvoker,
+             cmndOutcome: b.op.Outcome,
+    ) -> b.op.Outcome:
+
+        failed = b_io.eh.badOutcome
+        callParamsDict = {}
+        if self.invocationValidate(rtInv, cmndOutcome, callParamsDict, None).isProblematic():
+            return failed(cmndOutcome)
+####+END:
+        self.cmndDocStr(f""" #+begin_org
+** [[elisp:(org-cycle)][| *CmndDesc:* | ]]  Read only: rawBuildGuest.cs -i guestVerify on kvmImagesInfo.guestLeaf.
+        #+end_org """)
+
+        return _verdict(cmndOutcome, _guestProblems())
+
 ####+BEGIN: b:py3:cs:cmnd/classHead :cmndName "fullVerify" :comment "" :extent "verify" :ro "cli" :parsMand "" :parsOpt "" :argsMin 0 :argsMax 0 :pyInv ""
 """ #+begin_org
 *  _[[elisp:(blee:menu-sel:outline:popupMenu)][±]]_ _[[elisp:(blee:menu-sel:navigation:popupMenu)][Ξ]]_ [[elisp:(outline-show-branches+toggle)][|=]] [[elisp:(bx:orgm:indirectBufOther)][|>]] *[[elisp:(blee:ppmm:org-mode-toggle)][|N]]*  CmndSvc-   [[elisp:(outline-show-subtree+toggle)][||]] <<fullVerify>>  =verify= ro=cli   [[elisp:(org-cycle)][| ]]
@@ -411,7 +478,7 @@ class fullVerify(cs.Cmnd):
 ** [[elisp:(org-cycle)][| *CmndDesc:* | ]]  requirementsCheck and boxesCheck: the CBM leaf's verifySpec.
         #+end_org """): return(cmndOutcome)
 
-        return _verdict(cmndOutcome, _requirementsProblems() + _boxesProblems())
+        return _verdict(cmndOutcome, _requirementsProblems() + _boxesProblems() + _guestProblems())
 
 
 ####+BEGIN: bx:cs:py3:section :title "Support Functions"
@@ -548,18 +615,18 @@ def _boxBuild(rel: str, iso: tuple[str, str]) -> None:
     subprocess.run(command, cwd=dst, env=env, check=False)
 
 
-def _boxesBuild(cmndOutcome: b.op.Outcome, rebuild: bool) -> b.op.Outcome:
-    """broClone; refuse on any requirement problem; then build what is missing (or all); the verdict is boxesCheck's."""
+def _boxesBuildProblems(rebuild: bool) -> list[str]:
+    """broClone; refuse on any requirement problem; then build what is missing (or all); the problems are boxesCheck's."""
     problem = _broClone()
     if problem:
-        return _verdict(cmndOutcome, [problem])
+        return [problem]
     problems = _requirementsProblems()
     if problems:
-        return _verdict(cmndOutcome, problems)
+        return problems
     try:
         iso = _isoCurrent()
     except Exception as e:
-        return _verdict(cmndOutcome, [f"ISO: {e}"])
+        return [f"ISO: {e}"]
     print(f"{'iso':16} {iso[0]}")
     present = _vagrantBoxes() or {}
     for rel in kvmImagesInfo.boxes:
@@ -568,7 +635,7 @@ def _boxesBuild(cmndOutcome: b.op.Outcome, rebuild: bool) -> b.op.Outcome:
             print(f"{name}: in Vagrant {present[name]}, not rebuilt")
             continue
         _boxBuild(rel, iso)
-    return _verdict(cmndOutcome, _boxesProblems())
+    return _boxesProblems()
 
 
 def _boxesProblems() -> list[str]:
@@ -586,6 +653,54 @@ def _boxesProblems() -> list[str]:
         if name not in present:
             problems.append(f"{name} not added")
     return problems
+
+
+def _guestCreateProblems() -> list[str]:
+    """A new instance of the guest leaf (guestSteps), shown as it runs; then guestCheck's problems. rawBuildGuest.cs
+    exits 0 even when a step fails (a PyCS command does), so the verdict is guestVerify's, from the evidence."""
+    if not os.access(kvmImagesInfo.guestCs, os.X_OK):
+        return [f"{kvmImagesInfo.guestCs} missing (the bisos/raw clone)"]
+    command = [kvmImagesInfo.guestCs, "-i", "procGuest", f"--guest={kvmImagesInfo.guestLeaf}",
+               f"--steps={kvmImagesInfo.guestSteps!r}"]
+    print(" ".join(command[:4]) + f" --steps=\"{kvmImagesInfo.guestSteps!r}\"", flush=True)
+    subprocess.run(command, check=False)
+    return _guestProblems()
+
+
+def _guestProblems() -> list[str]:
+    """rawBuildGuest.cs -i guestVerify (read only): its lines, and a problem unless its last line is ok."""
+    if not os.access(kvmImagesInfo.guestCs, os.X_OK):
+        print(f"{'guest':16} {kvmImagesInfo.guestCs} MISSING")
+        return [f"{kvmImagesInfo.guestCs} missing (the bisos/raw clone)"]
+    rc, out = _run([kvmImagesInfo.guestCs, "-i", "guestVerify", f"--guest={kvmImagesInfo.guestLeaf}"])
+    lines = [line for line in out.splitlines() if re.match(r"(box|instance|last reach)\b|guest verify:", line)]
+    for line in lines:
+        print(f"{'guest':16} {line}")
+    verdict = next((line for line in reversed(lines) if line.startswith("guest verify:")), None)
+    if verdict != "guest verify: ok":
+        return [verdict or "guest: no verdict from guestVerify"]
+    return []
+
+
+def _poolVolumeWarn() -> None:
+    """vagrant-libvirt copies a box into the libvirt pool once per name and version, and reuses that copy. The
+    version is the day of the build (vagBoxes_csu): after a rebuild on the day of an earlier one, new instances
+    would boot the earlier image until that volume is deleted --- which the instances still on it need."""
+    version = datetime.date.today().strftime("%Y%m%d")
+    rc, out = _run(["virsh", "-c", "qemu:///system", "vol-list", "default"])
+    if rc != 0:
+        return
+    for rel in kvmImagesInfo.boxes:
+        name = _boxName(rel)
+        if name is None:
+            continue
+        prefix = name.replace("/", "-VAGRANTSLASH-") + "_vagrant_box_image_" + version
+        for line in out.splitlines():
+            volume = line.split()[0] if line.split() else ""
+            if volume.startswith(prefix):
+                print(f"WARNING: {volume} is vagrant-libvirt's copy of the box built earlier today: new instances"
+                      f" boot it, not this build. Destroy the instances on it, then:"
+                      f" virsh -c qemu:///system vol-delete --pool default {volume}")
 
 
 def _verdict(cmndOutcome: b.op.Outcome, problems: list[str]) -> b.op.Outcome:
